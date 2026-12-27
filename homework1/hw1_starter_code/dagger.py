@@ -24,6 +24,7 @@ import torch
 
 from expert import COMMIT_DIST
 from flappy_bird_env import FlappyBirdEnv
+
 EXECUTE_STEPS = 10
 
 
@@ -78,7 +79,7 @@ class DeterministicExpert:
 
         midpoint = (gap1_y + gap2_y) / 2.0
 
-        if dist < self.commit_dist: # very close to the pipe
+        if dist < self.commit_dist:  # very close to the pipe
             self._committed = True
             # ======================================================
             # TODO (Problem 4): Set the raw target.
@@ -90,8 +91,7 @@ class DeterministicExpert:
         if self._smooth_target is None:
             self._smooth_target = raw_target
         else:
-            self._smooth_target += self.smoothing * (
-                raw_target - self._smooth_target)
+            self._smooth_target += self.smoothing * (raw_target - self._smooth_target)
 
         return float(np.clip(self._smooth_target, 0.0, 1.0))
 
@@ -130,8 +130,9 @@ def rollout_episode(env, policy, seed, action_chunk, device):
 
 
 @torch.no_grad()
-def rollout_and_relabel(policy, difficulty, num_episodes, pipe_speed, seed,
-                        action_chunk, device):
+def rollout_and_relabel(
+    policy, difficulty, num_episodes, pipe_speed, seed, action_chunk, device
+):
     """Roll out policy for multiple episodes and relabel with expert.
 
     For each episode:
@@ -163,7 +164,6 @@ def rollout_and_relabel(policy, difficulty, num_episodes, pipe_speed, seed,
     det_expert = DeterministicExpert()
     new_states, new_actions = [], []
 
-
     # ============================================================
     # TODO (Problem 4): Loop over episodes, call rollout_episode,
     #   window into (state, action_chunk) pairs, return arrays.
@@ -171,11 +171,24 @@ def rollout_and_relabel(policy, difficulty, num_episodes, pipe_speed, seed,
     raise NotImplementedError("TODO: Implement rollout_and_relabel")
 
 
-def run_dagger(difficulty, initial_states, initial_actions, rounds,
-               episodes_per_round, epochs, pipe_speed, seed,
-               action_chunk, device, train_bc_fn,
-               eval_episodes=100, lr=1e-3, batch_size=2048, verbose=False,
-               initial_policy=None):
+def run_dagger(
+    difficulty,
+    initial_states,
+    initial_actions,
+    rounds,
+    episodes_per_round,
+    epochs,
+    pipe_speed,
+    seed,
+    action_chunk,
+    device,
+    train_bc_fn,
+    eval_episodes=100,
+    lr=1e-3,
+    batch_size=2048,
+    verbose=False,
+    initial_policy=None,
+):
     """Run DAgger training loop with automatic relabeling.
 
     If *initial_policy* is provided it is used for evaluation and rollout
@@ -214,50 +227,81 @@ def run_dagger(difficulty, initial_states, initial_actions, rounds,
     performance_stds = []
     policy = initial_policy
     best_policy_state = None
-    best_mean = -float('inf')
+    best_mean = -float("inf")
 
     for rnd in range(1, rounds + 1):
         if policy is None:
-            print(f"  Round {rnd}/{rounds}: Training on {len(all_states)} "
-                  f"transitions...")
-            policy = train_bc_fn(all_states, all_actions, epochs=epochs,
-                                 verbose=verbose, batch_size=batch_size, lr=lr,
-                                 device=device)
+            print(
+                f"  Round {rnd}/{rounds}: Training on {len(all_states)} "
+                f"transitions..."
+            )
+            policy = train_bc_fn(
+                all_states,
+                all_actions,
+                epochs=epochs,
+                verbose=verbose,
+                batch_size=batch_size,
+                lr=lr,
+                device=device,
+            )
         else:
-            print(f"  Round {rnd}/{rounds}: Using "
-                  f"{'pretrained' if rnd == 1 else 'retrained'} "
-                  f"policy ({len(all_states)} transitions in dataset)")
+            print(
+                f"  Round {rnd}/{rounds}: Using "
+                f"{'pretrained' if rnd == 1 else 'retrained'} "
+                f"policy ({len(all_states)} transitions in dataset)"
+            )
 
         avg_len, std_len = evaluate_policy(
-            policy, difficulty, num_episodes=eval_episodes,
-            pipe_speed=pipe_speed, seed=seed + rnd * 1000)
+            policy,
+            difficulty,
+            num_episodes=eval_episodes,
+            pipe_speed=pipe_speed,
+            seed=seed + rnd * 1000,
+        )
         performance_means.append(avg_len)
         performance_stds.append(std_len)
-        print(f"    Evaluation: {avg_len:.1f} +/- {std_len:.1f} avg length "
-              f"({eval_episodes} episodes)")
+        print(
+            f"    Evaluation: {avg_len:.1f} +/- {std_len:.1f} avg length "
+            f"({eval_episodes} episodes)"
+        )
 
         if avg_len > best_mean:
             best_mean = avg_len
-            best_policy_state = {k: v.clone()
-                                 for k, v in policy.state_dict().items()}
+            best_policy_state = {k: v.clone() for k, v in policy.state_dict().items()}
 
-        print(f"    Collecting {episodes_per_round} episodes with "
-              f"auto-relabeling...", end=" ", flush=True)
+        print(
+            f"    Collecting {episodes_per_round} episodes with " f"auto-relabeling...",
+            end=" ",
+            flush=True,
+        )
         new_states, new_actions = rollout_and_relabel(
-            policy, difficulty, episodes_per_round,
-            pipe_speed, seed + rnd * 10000,
-            action_chunk=action_chunk, device=device)
+            policy,
+            difficulty,
+            episodes_per_round,
+            pipe_speed,
+            seed + rnd * 10000,
+            action_chunk=action_chunk,
+            device=device,
+        )
         print(f"Got {len(new_states)} new transitions")
 
         if len(new_states) > 0:
             all_states = np.concatenate([all_states, new_states], axis=0)
             all_actions = np.concatenate([all_actions, new_actions], axis=0)
 
-        print(f"  Round {rnd}/{rounds}: Retraining on {len(all_states)} "
-              f"transitions...")
-        policy = train_bc_fn(all_states, all_actions, epochs=epochs,
-                             verbose=verbose, batch_size=batch_size, lr=lr,
-                             device=device)
+        print(
+            f"  Round {rnd}/{rounds}: Retraining on {len(all_states)} "
+            f"transitions..."
+        )
+        policy = train_bc_fn(
+            all_states,
+            all_actions,
+            epochs=epochs,
+            verbose=verbose,
+            batch_size=batch_size,
+            lr=lr,
+            device=device,
+        )
 
     if best_policy_state is not None:
         policy.load_state_dict(best_policy_state)

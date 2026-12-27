@@ -15,8 +15,7 @@ import torch
 import torch.nn as nn
 
 
-def mse_loss(policy, s_batch: torch.Tensor,
-             a_batch: torch.Tensor) -> torch.Tensor:
+def mse_loss(policy, s_batch: torch.Tensor, a_batch: torch.Tensor) -> torch.Tensor:
     """Compute the MSE regression loss for behavior cloning.
 
     Args:
@@ -31,8 +30,9 @@ def mse_loss(policy, s_batch: torch.Tensor,
     return torch.nn.functional.mse_loss(a_pred, a_batch)
 
 
-def flow_matching_loss(policy, s_batch: torch.Tensor,
-                       a_batch: torch.Tensor) -> torch.Tensor:
+def flow_matching_loss(
+    policy, s_batch: torch.Tensor, a_batch: torch.Tensor
+) -> torch.Tensor:
     """Compute the flow matching loss (MSE on velocity prediction).
 
     The policy (FlowMatchingPolicy) carries its own schedule.

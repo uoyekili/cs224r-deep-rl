@@ -33,16 +33,20 @@ import torch.nn as nn
 from torch.utils.data import DataLoader, TensorDataset
 
 from networks import (
-    BCPolicy, FlowMatchingPolicy,
+    BCPolicy,
+    FlowMatchingPolicy,
 )
 from losses import mse_loss, flow_matching_loss
 from expert import collect_expert_data
 from dagger import run_dagger
 from flappy_bird_env import FlappyBirdEnv
 from visualization import (
-    ExpertWrapper, FlowMatchingWrapper,
-    ChunkExecutor, evaluate_policy,
-    plot_summary, plot_dagger_iterations,
+    ExpertWrapper,
+    FlowMatchingWrapper,
+    ChunkExecutor,
+    evaluate_policy,
+    plot_summary,
+    plot_dagger_iterations,
 )
 
 # ---------------------------------------------------------------------------
@@ -56,9 +60,11 @@ PIPE_SPEED = 3.0
 ACTION_CHUNK = 20
 EXECUTE_STEPS = ACTION_CHUNK // 2
 
-DEVICE = torch.device("cuda" if torch.cuda.is_available()
-                      else "mps" if torch.backends.mps.is_available()
-                      else "cpu")
+DEVICE = torch.device(
+    "cuda"
+    if torch.cuda.is_available()
+    else "mps" if torch.backends.mps.is_available() else "cpu"
+)
 print(f"Using device: {DEVICE}")
 print(f"Action chunk: {ACTION_CHUNK}, execute first {EXECUTE_STEPS}")
 
@@ -67,8 +73,19 @@ print(f"Action chunk: {ACTION_CHUNK}, execute first {EXECUTE_STEPS}")
 # Training helpers
 # ---------------------------------------------------------------------------
 
-def train_policy(model, loss_fn, states, actions, epochs=50, batch_size=256,
-                 lr=1e-3, log_every=10, verbose=False, device=DEVICE):
+
+def train_policy(
+    model,
+    loss_fn,
+    states,
+    actions,
+    epochs=50,
+    batch_size=256,
+    lr=1e-3,
+    log_every=10,
+    verbose=False,
+    device=DEVICE,
+):
     """Generic training loop for any policy.
 
     Args:
@@ -85,8 +102,9 @@ def train_policy(model, loss_fn, states, actions, epochs=50, batch_size=256,
     """
     s_tensor = torch.tensor(states, dtype=torch.float32)
     a_tensor = torch.tensor(actions, dtype=torch.float32)
-    loader = DataLoader(TensorDataset(s_tensor, a_tensor),
-                        batch_size=batch_size, shuffle=True)
+    loader = DataLoader(
+        TensorDataset(s_tensor, a_tensor), batch_size=batch_size, shuffle=True
+    )
     optimizer = torch.optim.Adam(model.parameters(), lr=lr)
 
     for epoch in range(epochs):
@@ -108,30 +126,59 @@ def train_policy(model, loss_fn, states, actions, epochs=50, batch_size=256,
     return model
 
 
-def train_bc_policy(states, actions, epochs=50, batch_size=256, lr=1e-3,
-                    verbose=False, device=DEVICE):
+def train_bc_policy(
+    states, actions, epochs=50, batch_size=256, lr=1e-3, verbose=False, device=DEVICE
+):
     """Train BC policy that outputs ACTION_CHUNK actions."""
     action_dim = np.array(actions).shape[1]
     policy = BCPolicy(action_dim=action_dim).to(device)
-    return train_policy(policy, mse_loss, states, actions,
-                        epochs=epochs, batch_size=batch_size, lr=lr,
-                        log_every=10, verbose=verbose, device=device)
+    return train_policy(
+        policy,
+        mse_loss,
+        states,
+        actions,
+        epochs=epochs,
+        batch_size=batch_size,
+        lr=lr,
+        log_every=10,
+        verbose=verbose,
+        device=device,
+    )
 
 
-def train_flow_matching_policy(states, actions, epochs=100, batch_size=256,
-                               lr=1e-4, num_steps=20, verbose=False,
-                               device=DEVICE):
+def train_flow_matching_policy(
+    states,
+    actions,
+    epochs=100,
+    batch_size=256,
+    lr=1e-4,
+    num_steps=20,
+    verbose=False,
+    device=DEVICE,
+):
     """Train a Flow Matching policy (same U-Net architecture as diffusion)."""
     action_dim = np.array(actions).shape[1]
     state_dim = np.array(states).shape[1]
 
     policy = FlowMatchingPolicy(
-        state_dim=state_dim, pred_horizon=action_dim, action_dim=1,
-        num_steps=num_steps, device=device,
+        state_dim=state_dim,
+        pred_horizon=action_dim,
+        action_dim=1,
+        num_steps=num_steps,
+        device=device,
     ).to(device)
-    train_policy(policy, flow_matching_loss, states, actions,
-                 epochs=epochs, batch_size=batch_size, lr=lr,
-                 log_every=20, verbose=verbose, device=device)
+    train_policy(
+        policy,
+        flow_matching_loss,
+        states,
+        actions,
+        epochs=epochs,
+        batch_size=batch_size,
+        lr=lr,
+        log_every=20,
+        verbose=verbose,
+        device=device,
+    )
     return FlowMatchingWrapper(policy.model, policy.schedule)
 
 
@@ -139,10 +186,19 @@ def train_flow_matching_policy(states, actions, epochs=100, batch_size=256,
 # Results / trajectory capture
 # ---------------------------------------------------------------------------
 
+
 @torch.no_grad()
-def save_result_file(policy, difficulty, file_label, mean, std,
-                     num_eval_episodes, results_dir, use_chunks=True,
-                     dagger_rounds=None):
+def save_result_file(
+    policy,
+    difficulty,
+    file_label,
+    mean,
+    std,
+    num_eval_episodes,
+    results_dir,
+    use_chunks=True,
+    dagger_rounds=None,
+):
     """Run 5 episodes, record pipe-by-pipe trajectory text, and save to file."""
     policy.eval()
     env = FlappyBirdEnv(difficulty=difficulty, pipe_speed=PIPE_SPEED)
@@ -180,14 +236,16 @@ def save_result_file(policy, difficulty, file_label, mean, std,
         while not done:
             if executor:
                 if executor.needs_query():
-                    state_t = torch.tensor(obs, dtype=torch.float32,
-                                           device=DEVICE).unsqueeze(0)
+                    state_t = torch.tensor(
+                        obs, dtype=torch.float32, device=DEVICE
+                    ).unsqueeze(0)
                     pred = policy(state_t).cpu().numpy().flatten()
                     executor.set_chunk(pred)
                 action = executor.get_action()
             else:
-                state_t = torch.tensor(obs, dtype=torch.float32,
-                                       device=DEVICE).unsqueeze(0)
+                state_t = torch.tensor(
+                    obs, dtype=torch.float32, device=DEVICE
+                ).unsqueeze(0)
                 action = float(policy(state_t).cpu().numpy().flat[0])
 
             traj.append((obs.copy(), action))
@@ -244,64 +302,95 @@ def save_result_file(policy, difficulty, file_label, mean, std,
 # Individual run functions
 # ---------------------------------------------------------------------------
 
+
 def _collect_data(difficulty, videos_dir):
     """Collect expert data and evaluate the expert baseline."""
     print(f"\nCollecting {difficulty}-mode expert data...")
     states, actions = collect_expert_data(
-        difficulty, num_episodes=500, action_chunk=ACTION_CHUNK,
-        seed=1 if difficulty == "hard" else 2000)
+        difficulty,
+        num_episodes=500,
+        action_chunk=ACTION_CHUNK,
+        seed=1 if difficulty == "hard" else 2000,
+    )
     print(f"    Collected {len(states)} chunk transitions")
 
     print(f"    Evaluating expert on {difficulty} (with video)...")
     expert = ExpertWrapper(difficulty)
     expert_mean, expert_std = evaluate_policy(
-        expert, difficulty, num_episodes=10, seed=500,
+        expert,
+        difficulty,
+        num_episodes=10,
+        seed=500,
         use_chunks=False,
-        video_path=f"{videos_dir}/expert_{difficulty}.mp4", video_episodes=3)
+        video_path=f"{videos_dir}/expert_{difficulty}.mp4",
+        video_episodes=3,
+    )
     print(f"    Expert {difficulty}: {expert_mean:.1f} +/- {expert_std:.1f}")
     return states, actions
 
 
 def run_bc_reg(difficulty, states, actions, videos_dir, models_dir, results_dir):
     print(f"\nTraining BC (MSE regression) on {difficulty} data...")
-    policy = train_bc_policy(states, actions, epochs=BC_EPOCHS,
-                             lr=BC_LR, verbose=True, batch_size=BC_BATCH_SIZE)
+    policy = train_bc_policy(
+        states,
+        actions,
+        epochs=BC_EPOCHS,
+        lr=BC_LR,
+        verbose=True,
+        batch_size=BC_BATCH_SIZE,
+    )
     mean, std = evaluate_policy(
-        policy, difficulty, num_episodes=50, seed=500,
-        video_path=f"{videos_dir}/bc_reg_{difficulty}.mp4", video_episodes=3)
+        policy,
+        difficulty,
+        num_episodes=50,
+        seed=500,
+        video_path=f"{videos_dir}/bc_reg_{difficulty}.mp4",
+        video_episodes=3,
+    )
     print(f"    BC on {difficulty}: {mean:.1f} +/- {std:.1f}")
     torch.save(policy.state_dict(), f"{models_dir}/bc_reg_{difficulty}_chunk.pt")
     save_result_file(policy, difficulty, "bc_reg", mean, std, 50, results_dir)
     return policy, mean, std
 
 
-def run_bc_flow(difficulty, states, actions, videos_dir, models_dir,
-                results_dir):
+def run_bc_flow(difficulty, states, actions, videos_dir, models_dir, results_dir):
     print(f"\nTraining Flow Matching policy on {difficulty} data...")
     policy = train_flow_matching_policy(
-        states, actions, epochs=50, num_steps=NUM_DIFFUSION_ITERS,
-        batch_size=BC_BATCH_SIZE, verbose=True)
+        states,
+        actions,
+        epochs=50,
+        num_steps=NUM_DIFFUSION_ITERS,
+        batch_size=BC_BATCH_SIZE,
+        verbose=True,
+    )
     mean, std = evaluate_policy(
-        policy, difficulty, num_episodes=50, seed=500,
+        policy,
+        difficulty,
+        num_episodes=50,
+        seed=500,
         video_path=f"{videos_dir}/bc_flow_{difficulty}.mp4",
-        video_episodes=3)
+        video_episodes=3,
+    )
     print(f"    Flow Matching on {difficulty}: {mean:.1f} +/- {std:.1f}")
-    torch.save(policy.state_dict(),
-               f"{models_dir}/bc_flow_{difficulty}_chunk.pt")
+    torch.save(policy.state_dict(), f"{models_dir}/bc_flow_{difficulty}_chunk.pt")
     save_result_file(policy, difficulty, "bc_flow", mean, std, 50, results_dir)
     return policy, mean, std
 
 
-def run_dagger_method(difficulty, states, actions, bc_policy, videos_dir,
-                      models_dir, results_dir):
+def run_dagger_method(
+    difficulty, states, actions, bc_policy, videos_dir, models_dir, results_dir
+):
     """Run DAgger. Trains BC first if no bc_policy provided."""
     if bc_policy is None:
         print("\n    Training BC policy as DAgger prerequisite...")
-        bc_policy = train_bc_policy(states, actions, epochs=BC_EPOCHS,
-                                    lr=BC_LR, batch_size=BC_BATCH_SIZE)
+        bc_policy = train_bc_policy(
+            states, actions, epochs=BC_EPOCHS, lr=BC_LR, batch_size=BC_BATCH_SIZE
+        )
 
-    print(f"\nRunning DAgger on {difficulty} mode "
-          "(deterministic expert -> upper gap)...")
+    print(
+        f"\nRunning DAgger on {difficulty} mode "
+        "(deterministic expert -> upper gap)..."
+    )
     policy, means, stds = run_dagger(
         difficulty=difficulty,
         initial_states=states,
@@ -324,12 +413,25 @@ def run_dagger_method(difficulty, states, actions, bc_policy, videos_dir,
     torch.save(policy.state_dict(), f"{models_dir}/dagger_{difficulty}_chunk.pt")
 
     eval_mean, eval_std = evaluate_policy(
-        policy, difficulty, num_episodes=100, seed=500,
-        video_path=f"{videos_dir}/dagger_{difficulty}.mp4", video_episodes=3)
+        policy,
+        difficulty,
+        num_episodes=100,
+        seed=500,
+        video_path=f"{videos_dir}/dagger_{difficulty}.mp4",
+        video_episodes=3,
+    )
     print(f"    DAgger eval: {eval_mean:.1f} +/- {eval_std:.1f}")
 
-    save_result_file(policy, difficulty, "dagger", eval_mean, eval_std,
-                     100, results_dir, dagger_rounds=(means, stds))
+    save_result_file(
+        policy,
+        difficulty,
+        "dagger",
+        eval_mean,
+        eval_std,
+        100,
+        results_dir,
+        dagger_rounds=(means, stds),
+    )
 
     return policy, means, stds, final_mean, final_std
 
@@ -338,15 +440,25 @@ def run_dagger_method(difficulty, states, actions, bc_policy, videos_dir,
 # Main
 # ---------------------------------------------------------------------------
 
+
 def main():
     parser = argparse.ArgumentParser(
-        description="Imitation learning on Flappy Bird with action chunks.")
-    parser.add_argument("--method", type=str, default="all",
-                        choices=["bc_reg", "bc_flow", "dagger", "all"],
-                        help="Which method to run (default: all)")
-    parser.add_argument("--env", type=str, default="all",
-                        choices=["easy", "hard", "all"],
-                        help="Which environment difficulty (default: all)")
+        description="Imitation learning on Flappy Bird with action chunks."
+    )
+    parser.add_argument(
+        "--method",
+        type=str,
+        default="all",
+        choices=["bc_reg", "bc_flow", "dagger", "all"],
+        help="Which method to run (default: all)",
+    )
+    parser.add_argument(
+        "--env",
+        type=str,
+        default="all",
+        choices=["easy", "hard", "all"],
+        help="Which environment difficulty (default: all)",
+    )
     args = parser.parse_args()
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -366,8 +478,7 @@ def main():
 
     run_all = args.method == "all"
     envs = ["easy", "hard"] if args.env == "all" else [args.env]
-    methods = (["bc_reg", "bc_flow", "dagger"]
-               if run_all else [args.method])
+    methods = ["bc_reg", "bc_flow", "dagger"] if run_all else [args.method]
 
     results = {}
     dagger_data = {}  # difficulty -> (dag_means, dag_stds)
@@ -378,21 +489,28 @@ def main():
         bc_policy = None
 
         if "bc_reg" in methods:
-            policy, mean, std = run_bc_reg(difficulty, states, actions,
-                                           videos_dir, models_dir, results_dir)
+            policy, mean, std = run_bc_reg(
+                difficulty, states, actions, videos_dir, models_dir, results_dir
+            )
             results[("bc_reg", difficulty)] = (mean, std)
             bc_policy = policy
 
         if "bc_flow" in methods:
-            _, mean, std = run_bc_flow(difficulty, states, actions,
-                                       videos_dir, models_dir,
-                                       results_dir)
+            _, mean, std = run_bc_flow(
+                difficulty, states, actions, videos_dir, models_dir, results_dir
+            )
             results[("bc_flow", difficulty)] = (mean, std)
 
         if "dagger" in methods:
             _, dag_means, dag_stds, final_mean, final_std = run_dagger_method(
-                difficulty, states, actions, bc_policy, videos_dir, models_dir,
-                results_dir)
+                difficulty,
+                states,
+                actions,
+                bc_policy,
+                videos_dir,
+                models_dir,
+                results_dir,
+            )
             results[("dagger", difficulty)] = (final_mean, final_std)
             dagger_data[difficulty] = (dag_means, dag_stds)
 
@@ -400,8 +518,7 @@ def main():
     print("\n" + "=" * 60)
     print("SUMMARY")
     print("=" * 60)
-    print(f"\nAction chunks: predict {ACTION_CHUNK}, execute first "
-          f"{EXECUTE_STEPS}")
+    print(f"\nAction chunks: predict {ACTION_CHUNK}, execute first " f"{EXECUTE_STEPS}")
     for (method, difficulty), (mean, std) in sorted(results.items()):
         print(f"  {method:20s} [{difficulty:4s}]: {mean:.1f} +/- {std:.1f}")
     # ----- Plots -----
@@ -410,8 +527,9 @@ def main():
     for difficulty, (dag_means, dag_stds) in dagger_data.items():
         bc_mean = results.get(("bc_reg", difficulty), (None,))[0]
         if bc_mean is not None:
-            plot_dagger_iterations(dag_means, dag_stds, bc_mean,
-                                   difficulty, results_dir)
+            plot_dagger_iterations(
+                dag_means, dag_stds, bc_mean, difficulty, results_dir
+            )
 
     print(f"\nRun timestamp: {timestamp}")
     print(f"Videos saved to {videos_dir}/")
@@ -426,8 +544,7 @@ def _find_latest_results_dir():
     if not os.path.isdir(base):
         raise FileNotFoundError(f"No '{base}/' directory found.")
     runs = sorted(
-        [d for d in os.listdir(base)
-         if os.path.isdir(os.path.join(base, d))],
+        [d for d in os.listdir(base) if os.path.isdir(os.path.join(base, d))],
         reverse=True,
     )
     if not runs:
@@ -438,6 +555,7 @@ def _find_latest_results_dir():
 def _parse_result_file(path):
     """Parse a result .txt file, return (method, difficulty, mean, std, dagger_rounds)."""
     import re
+
     method = difficulty = None
     mean = std = None
     dag_means, dag_stds = [], []
@@ -501,26 +619,26 @@ def plot_from_results(results_dir=None):
             print(m)
 
     if not results:
-        raise FileNotFoundError(
-            f"No valid result files found in {results_dir}."
-        )
+        raise FileNotFoundError(f"No valid result files found in {results_dir}.")
 
     plot_summary(results, results_dir)
 
     for difficulty, (dag_means, dag_stds) in dagger_data.items():
         bc_mean = results.get(("bc_reg", difficulty), (None,))[0]
         if bc_mean is None:
-            print(f"  WARNING: no bc_reg result for {difficulty}, "
-                  f"skipping DAgger iteration plot (need bc_reg_{difficulty}.txt)")
+            print(
+                f"  WARNING: no bc_reg result for {difficulty}, "
+                f"skipping DAgger iteration plot (need bc_reg_{difficulty}.txt)"
+            )
             continue
-        plot_dagger_iterations(dag_means, dag_stds, bc_mean,
-                               difficulty, results_dir)
+        plot_dagger_iterations(dag_means, dag_stds, bc_mean, difficulty, results_dir)
 
     print("Done.")
 
 
 if __name__ == "__main__":
     import sys
+
     if len(sys.argv) >= 2 and sys.argv[1] == "--plot":
         plot_from_results(sys.argv[2] if len(sys.argv) > 2 else None)
     else:

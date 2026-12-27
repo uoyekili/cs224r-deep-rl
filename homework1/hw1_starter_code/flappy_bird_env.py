@@ -21,7 +21,6 @@ import gymnasium as gym
 import numpy as np
 from gymnasium import spaces
 
-
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
@@ -32,19 +31,19 @@ BIRD_X = 80
 BIRD_RADIUS = 15
 
 # Physics constants
-GRAVITY = 0.5          # pixels/step^2 downward (positive = down)
-THRUST_SCALE = 2.5     # pixels/step^2 per unit action (positive action = up)
-MAX_VEL = 10.0         # velocity clamp
+GRAVITY = 0.5  # pixels/step^2 downward (positive = down)
+THRUST_SCALE = 2.5  # pixels/step^2 per unit action (positive action = up)
+MAX_VEL = 10.0  # velocity clamp
 
 # PD controller gains (responsive — bird tracks target quickly)
-PD_KP = 3.5            # proportional gain on position error
-PD_KD = 1.2            # derivative gain on velocity
+PD_KP = 3.5  # proportional gain on position error
+PD_KD = 1.2  # derivative gain on velocity
 HOVER_THRUST = GRAVITY / THRUST_SCALE  # thrust to counteract gravity (~0.333)
 
 PIPE_WIDTH = 60
-PIPE_GAP_SIZE = 75   # vertical size of each opening
+PIPE_GAP_SIZE = 75  # vertical size of each opening
 PIPE_SPEED = 3.0
-PIPE_SPACING = 200   # horizontal distance between consecutive pipes
+PIPE_SPACING = 200  # horizontal distance between consecutive pipes
 
 MAX_STEPS = 1000
 
@@ -56,6 +55,7 @@ HARD_GAP_SEPARATION = 150.0  # vertical distance between the two gap centers
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
 
 def _random_easy_pipe(rng: np.random.Generator):
     margin = PIPE_GAP_SIZE // 2 + 20
@@ -76,6 +76,7 @@ def _hard_pipe(rng: np.random.Generator):
 # Environment
 # ---------------------------------------------------------------------------
 
+
 class FlappyBirdEnv(gym.Env):
     """Flappy Bird with PD-controlled target-position action space.
 
@@ -90,8 +91,12 @@ class FlappyBirdEnv(gym.Env):
 
     metadata = {"render_modes": ["human", "rgb_array"], "render_fps": 30}
 
-    def __init__(self, difficulty: str = "easy", render_mode: Optional[str] = None,
-                 pipe_speed: float = 3.0):
+    def __init__(
+        self,
+        difficulty: str = "easy",
+        render_mode: Optional[str] = None,
+        pipe_speed: float = 3.0,
+    ):
         super().__init__()
         assert difficulty in ("easy", "hard")
         self.difficulty = difficulty
@@ -141,8 +146,8 @@ class FlappyBirdEnv(gym.Env):
         # In screen coords: y=0 is top, y=SCREEN_H is bottom
         # Positive thrust → bird goes UP (decreases y)
         bird_y_norm = self.bird_y / SCREEN_H
-        error = target_y_norm - bird_y_norm           # positive = target is below
-        vel_norm = self.bird_vel / MAX_VEL            # positive = moving down
+        error = target_y_norm - bird_y_norm  # positive = target is below
+        vel_norm = self.bird_vel / MAX_VEL  # positive = moving down
         # target below → less thrust (let gravity pull down) → subtract KP*error
         # moving down → more thrust (dampen) → add KD*vel_norm
         thrust = HOVER_THRUST - PD_KP * error + PD_KD * vel_norm
@@ -188,6 +193,7 @@ class FlappyBirdEnv(gym.Env):
     def close(self):
         if self._screen is not None:
             import pygame
+
             pygame.display.quit()
             pygame.quit()
             self._screen = None
@@ -221,20 +227,25 @@ class FlappyBirdEnv(gym.Env):
         if nxt is None:
             nxt = self.pipes[-1]
 
-        return np.array([
-            (nxt["x"] - BIRD_X) / SCREEN_W,
-            nxt["gap1"] / SCREEN_H,
-            nxt["gap2"] / SCREEN_H,
-            self.bird_y / SCREEN_H,
-        ], dtype=np.float32)
+        return np.array(
+            [
+                (nxt["x"] - BIRD_X) / SCREEN_W,
+                nxt["gap1"] / SCREEN_H,
+                nxt["gap2"] / SCREEN_H,
+                self.bird_y / SCREEN_H,
+            ],
+            dtype=np.float32,
+        )
 
     def _check_collision(self):
         if self.bird_y - BIRD_RADIUS < 0 or self.bird_y + BIRD_RADIUS > SCREEN_H:
             return True
         for p in self.pipes:
             px = p["x"]
-            if not (BIRD_X + BIRD_RADIUS > px - PIPE_WIDTH / 2 and
-                    BIRD_X - BIRD_RADIUS < px + PIPE_WIDTH / 2):
+            if not (
+                BIRD_X + BIRD_RADIUS > px - PIPE_WIDTH / 2
+                and BIRD_X - BIRD_RADIUS < px + PIPE_WIDTH / 2
+            ):
                 continue
             if self._bird_in_gap(p):
                 continue
@@ -255,19 +266,25 @@ class FlappyBirdEnv(gym.Env):
 
     def _load_sprites(self):
         import pygame
+
         self._bg = pygame.image.load(os.path.join(ASSET_DIR, "background2.png"))
         self._bg = pygame.transform.scale(self._bg, (SCREEN_W, SCREEN_H))
         self._bird_up = pygame.image.load(os.path.join(ASSET_DIR, "robobird_up.png"))
         self._bird_up = pygame.transform.scale(
-            self._bird_up, (BIRD_RADIUS * 3, BIRD_RADIUS * 3))
-        self._bird_down = pygame.image.load(os.path.join(ASSET_DIR, "robobird_down.png"))
+            self._bird_up, (BIRD_RADIUS * 3, BIRD_RADIUS * 3)
+        )
+        self._bird_down = pygame.image.load(
+            os.path.join(ASSET_DIR, "robobird_down.png")
+        )
         self._bird_down = pygame.transform.scale(
-            self._bird_down, (BIRD_RADIUS * 3, BIRD_RADIUS * 3))
+            self._bird_down, (BIRD_RADIUS * 3, BIRD_RADIUS * 3)
+        )
         self._pipe_img = pygame.image.load(os.path.join(ASSET_DIR, "pipe.png"))
         self._sprites_loaded = True
 
     def _render_pygame(self):
         import pygame
+
         if self._screen is None:
             pygame.init()
             if self.render_mode == "human":
@@ -291,8 +308,9 @@ class FlappyBirdEnv(gym.Env):
             self._draw_pipe(p)
 
         bird_sprite = self._bird_down if self.bird_vel > 0 else self._bird_up
-        self._screen.blit(bird_sprite,
-                          (BIRD_X - BIRD_RADIUS * 1.5, self.bird_y - BIRD_RADIUS * 1.5))
+        self._screen.blit(
+            bird_sprite, (BIRD_X - BIRD_RADIUS * 1.5, self.bird_y - BIRD_RADIUS * 1.5)
+        )
 
         font = pygame.font.SysFont(None, 36)
         score_surf = font.render(str(self.score), True, (255, 255, 255))
@@ -303,10 +321,12 @@ class FlappyBirdEnv(gym.Env):
             self._clock.tick(self.metadata["render_fps"])
         elif self.render_mode == "rgb_array":
             return np.transpose(
-                np.array(pygame.surfarray.pixels3d(self._screen)), axes=(1, 0, 2))
+                np.array(pygame.surfarray.pixels3d(self._screen)), axes=(1, 0, 2)
+            )
 
     def _draw_pipe(self, pipe):
         import pygame
+
         px = int(pipe["x"] - PIPE_WIDTH / 2)
         half = PIPE_GAP_SIZE // 2
 

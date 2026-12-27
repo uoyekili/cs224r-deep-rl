@@ -19,10 +19,10 @@ from typing import Union
 import torch
 import torch.nn as nn
 
-
 # ---------------------------------------------------------------------------
 # Timestep embedding
 # ---------------------------------------------------------------------------
+
 
 class SinusoidalPosEmb(nn.Module):
     def __init__(self, dim):
@@ -40,6 +40,7 @@ class SinusoidalPosEmb(nn.Module):
 # ---------------------------------------------------------------------------
 # 1-D Temporal U-Net building blocks
 # ---------------------------------------------------------------------------
+
 
 class Downsample1d(nn.Module):
     def __init__(self, dim):
@@ -63,8 +64,9 @@ class Conv1dBlock(nn.Module):
     def __init__(self, inp_channels, out_channels, kernel_size, n_groups=8):
         super().__init__()
         self.block = nn.Sequential(
-            nn.Conv1d(inp_channels, out_channels, kernel_size,
-                      padding=kernel_size // 2),
+            nn.Conv1d(
+                inp_channels, out_channels, kernel_size, padding=kernel_size // 2
+            ),
             nn.GroupNorm(n_groups, out_channels),
             nn.Mish(),
         )
@@ -74,24 +76,25 @@ class Conv1dBlock(nn.Module):
 
 
 class ConditionalResidualBlock1D(nn.Module):
-    def __init__(self, in_channels, out_channels, cond_dim,
-                 kernel_size=3, n_groups=8):
+    def __init__(self, in_channels, out_channels, cond_dim, kernel_size=3, n_groups=8):
         super().__init__()
-        self.blocks = nn.ModuleList([
-            Conv1dBlock(in_channels, out_channels, kernel_size,
-                        n_groups=n_groups),
-            Conv1dBlock(out_channels, out_channels, kernel_size,
-                        n_groups=n_groups),
-        ])
+        self.blocks = nn.ModuleList(
+            [
+                Conv1dBlock(in_channels, out_channels, kernel_size, n_groups=n_groups),
+                Conv1dBlock(out_channels, out_channels, kernel_size, n_groups=n_groups),
+            ]
+        )
         self.out_channels = out_channels
         self.cond_encoder = nn.Sequential(
             nn.Mish(),
             nn.Linear(cond_dim, out_channels * 2),
             nn.Unflatten(-1, (-1, 1)),
         )
-        self.residual_conv = (nn.Conv1d(in_channels, out_channels, 1)
-                              if in_channels != out_channels
-                              else nn.Identity())
+        self.residual_conv = (
+            nn.Conv1d(in_channels, out_channels, 1)
+            if in_channels != out_channels
+            else nn.Identity()
+        )
 
     def forward(self, x, cond):
         out = self.blocks[0](x)
@@ -107,10 +110,17 @@ class ConditionalResidualBlock1D(nn.Module):
 # 1-D Temporal U-Net (adapted from Chi et al., Diffusion Policy)
 # ---------------------------------------------------------------------------
 
+
 class ConditionalUnet1D(nn.Module):
-    def __init__(self, input_dim, global_cond_dim,
-                 diffusion_step_embed_dim=32,
-                 down_dims=(32, 64), kernel_size=5, n_groups=8):
+    def __init__(
+        self,
+        input_dim,
+        global_cond_dim,
+        diffusion_step_embed_dim=32,
+        down_dims=(32, 64),
+        kernel_size=5,
+        n_groups=8,
+    ):
         super().__init__()
         all_dims = [input_dim] + list(down_dims)
         start_dim = down_dims[0]
@@ -125,44 +135,74 @@ class ConditionalUnet1D(nn.Module):
         in_out = list(zip(all_dims[:-1], all_dims[1:]))
         mid_dim = all_dims[-1]
 
-        self.mid_modules = nn.ModuleList([
-            ConditionalResidualBlock1D(mid_dim, mid_dim, cond_dim=cond_dim,
-                                       kernel_size=kernel_size,
-                                       n_groups=n_groups),
-            ConditionalResidualBlock1D(mid_dim, mid_dim, cond_dim=cond_dim,
-                                       kernel_size=kernel_size,
-                                       n_groups=n_groups),
-        ])
+        self.mid_modules = nn.ModuleList(
+            [
+                ConditionalResidualBlock1D(
+                    mid_dim,
+                    mid_dim,
+                    cond_dim=cond_dim,
+                    kernel_size=kernel_size,
+                    n_groups=n_groups,
+                ),
+                ConditionalResidualBlock1D(
+                    mid_dim,
+                    mid_dim,
+                    cond_dim=cond_dim,
+                    kernel_size=kernel_size,
+                    n_groups=n_groups,
+                ),
+            ]
+        )
 
         down_modules = nn.ModuleList()
         for ind, (dim_in, dim_out) in enumerate(in_out):
             is_last = ind >= (len(in_out) - 1)
-            down_modules.append(nn.ModuleList([
-                ConditionalResidualBlock1D(dim_in, dim_out,
-                                           cond_dim=cond_dim,
-                                           kernel_size=kernel_size,
-                                           n_groups=n_groups),
-                ConditionalResidualBlock1D(dim_out, dim_out,
-                                           cond_dim=cond_dim,
-                                           kernel_size=kernel_size,
-                                           n_groups=n_groups),
-                Downsample1d(dim_out) if not is_last else nn.Identity(),
-            ]))
+            down_modules.append(
+                nn.ModuleList(
+                    [
+                        ConditionalResidualBlock1D(
+                            dim_in,
+                            dim_out,
+                            cond_dim=cond_dim,
+                            kernel_size=kernel_size,
+                            n_groups=n_groups,
+                        ),
+                        ConditionalResidualBlock1D(
+                            dim_out,
+                            dim_out,
+                            cond_dim=cond_dim,
+                            kernel_size=kernel_size,
+                            n_groups=n_groups,
+                        ),
+                        Downsample1d(dim_out) if not is_last else nn.Identity(),
+                    ]
+                )
+            )
 
         up_modules = nn.ModuleList()
         for ind, (dim_in, dim_out) in enumerate(reversed(in_out[1:])):
             is_last = ind >= (len(in_out) - 1)
-            up_modules.append(nn.ModuleList([
-                ConditionalResidualBlock1D(dim_out * 2, dim_in,
-                                           cond_dim=cond_dim,
-                                           kernel_size=kernel_size,
-                                           n_groups=n_groups),
-                ConditionalResidualBlock1D(dim_in, dim_in,
-                                           cond_dim=cond_dim,
-                                           kernel_size=kernel_size,
-                                           n_groups=n_groups),
-                Upsample1d(dim_in) if not is_last else nn.Identity(),
-            ]))
+            up_modules.append(
+                nn.ModuleList(
+                    [
+                        ConditionalResidualBlock1D(
+                            dim_out * 2,
+                            dim_in,
+                            cond_dim=cond_dim,
+                            kernel_size=kernel_size,
+                            n_groups=n_groups,
+                        ),
+                        ConditionalResidualBlock1D(
+                            dim_in,
+                            dim_in,
+                            cond_dim=cond_dim,
+                            kernel_size=kernel_size,
+                            n_groups=n_groups,
+                        ),
+                        Upsample1d(dim_in) if not is_last else nn.Identity(),
+                    ]
+                )
+            )
 
         final_conv = nn.Sequential(
             Conv1dBlock(start_dim, start_dim, kernel_size=kernel_size),
@@ -174,23 +214,26 @@ class ConditionalUnet1D(nn.Module):
         self.up_modules = up_modules
         self.final_conv = final_conv
 
-    def forward(self, sample: torch.Tensor,
-                timestep: Union[torch.Tensor, float, int],
-                global_cond=None):
+    def forward(
+        self,
+        sample: torch.Tensor,
+        timestep: Union[torch.Tensor, float, int],
+        global_cond=None,
+    ):
         sample = sample.moveaxis(-1, -2)  # (B,T,C) -> (B,C,T)
 
         timesteps = timestep
         if not torch.is_tensor(timesteps):
-            timesteps = torch.tensor([timesteps], dtype=torch.long,
-                                     device=sample.device)
+            timesteps = torch.tensor(
+                [timesteps], dtype=torch.long, device=sample.device
+            )
         elif len(timesteps.shape) == 0:
             timesteps = timesteps[None].to(sample.device)
         timesteps = timesteps.expand(sample.shape[0])
 
         global_feature = self.diffusion_step_encoder(timesteps)
         if global_cond is not None:
-            global_feature = torch.cat([global_feature, global_cond],
-                                       dim=-1)
+            global_feature = torch.cat([global_feature, global_cond], dim=-1)
 
         x = sample
         h = []
@@ -216,8 +259,7 @@ class ConditionalUnet1D(nn.Module):
 class TemporalNoisePredictor(nn.Module):
     """Wraps ConditionalUnet1D to match the (B, action_dim) interface."""
 
-    def __init__(self, state_dim=4, pred_horizon=20, action_dim=1,
-                 **unet_kwargs):
+    def __init__(self, state_dim=4, pred_horizon=20, action_dim=1, **unet_kwargs):
         super().__init__()
         self.pred_horizon = pred_horizon
         self.action_dim = action_dim
@@ -238,6 +280,7 @@ class TemporalNoisePredictor(nn.Module):
 # Flow Matching schedule (conditional OT, Euler ODE sampler)
 # ---------------------------------------------------------------------------
 
+
 class FlowMatchingSchedule:
     """Conditional Optimal-Transport Flow Matching schedule.
 
@@ -250,7 +293,7 @@ class FlowMatchingSchedule:
         num_steps: number of integration steps for sampling.
     """
 
-    def __init__(self, action_dim=1, device='cpu', num_steps=20):
+    def __init__(self, action_dim=1, device="cpu", num_steps=20):
         self.action_dim = action_dim
         self.device = device
         self.num_steps = num_steps
@@ -291,18 +334,23 @@ class FlowMatchingSchedule:
 # Policy wrappers that bundle model + schedule
 # ---------------------------------------------------------------------------
 
+
 class FlowMatchingPolicy(nn.Module):
     """TemporalNoisePredictor + FlowMatchingSchedule bundled together."""
 
-    def __init__(self, state_dim=4, pred_horizon=20, action_dim=1,
-                 num_steps=20, device='cpu'):
+    def __init__(
+        self, state_dim=4, pred_horizon=20, action_dim=1, num_steps=20, device="cpu"
+    ):
         super().__init__()
         self.model = TemporalNoisePredictor(
-            state_dim=state_dim, pred_horizon=pred_horizon,
+            state_dim=state_dim,
+            pred_horizon=pred_horizon,
             action_dim=action_dim,
         )
         self.schedule = FlowMatchingSchedule(
-            action_dim=pred_horizon, device=device, num_steps=num_steps,
+            action_dim=pred_horizon,
+            device=device,
+            num_steps=num_steps,
         )
 
     def forward(self, noisy_action, state, timestep):
@@ -312,6 +360,7 @@ class FlowMatchingPolicy(nn.Module):
 # ---------------------------------------------------------------------------
 # BC Policy  (TODO: students implement)
 # ---------------------------------------------------------------------------
+
 
 class BCPolicy(nn.Module):
     """Simple MLP for behavior cloning: state -> action.
@@ -332,10 +381,8 @@ class BCPolicy(nn.Module):
             nn.Linear(hidden, hidden),
             nn.ReLU(),
             nn.Linear(hidden, action_dim),
-            nn.Sigmoid()
+            nn.Sigmoid(),
         )
-        
 
     def forward(self, state):
         return self.model(state)
-

@@ -22,10 +22,10 @@ import imageio.v3 as iio
 from expert import Expert
 from flappy_bird_env import FlappyBirdEnv, SCREEN_W, SCREEN_H, BIRD_X
 
-
 # ---------------------------------------------------------------------------
 # Policy wrappers
 # ---------------------------------------------------------------------------
+
 
 class ExpertWrapper:
     """Wrap Expert so it has the same call interface as a learned policy.
@@ -113,6 +113,7 @@ class GaussianWrapper:
 # Chunk executor (receding horizon)
 # ---------------------------------------------------------------------------
 
+
 class ChunkExecutor:
     """Execute action chunks with a receding horizon.
 
@@ -158,6 +159,7 @@ class ChunkExecutor:
 # Visualization helper
 # ---------------------------------------------------------------------------
 
+
 def _draw_chunk_overlay(frame, chunk_targets, current_idx, execute_steps=10):
     """Draw predicted chunk positions on a rendered frame.
 
@@ -185,8 +187,9 @@ def _draw_chunk_overlay(frame, chunk_targets, current_idx, execute_steps=10):
             color = np.array([60, 255, 60], dtype=np.uint8)
         else:
             fade = max(0.2, 1.0 - (i - current_idx) / n)
-            color = np.array([int(60 * fade), int(120 * fade), int(255 * fade)],
-                             dtype=np.uint8)
+            color = np.array(
+                [int(60 * fade), int(120 * fade), int(255 * fade)], dtype=np.uint8
+            )
 
         for dy in range(-r, r + 1):
             for dx in range(-r, r + 1):
@@ -207,15 +210,25 @@ def _draw_chunk_overlay(frame, chunk_targets, current_idx, execute_steps=10):
 # Evaluation (with optional video from the same rollouts)
 # ---------------------------------------------------------------------------
 
-DEVICE = torch.device("cuda" if torch.cuda.is_available()
-                      else "mps" if torch.backends.mps.is_available()
-                      else "cpu")
+DEVICE = torch.device(
+    "cuda"
+    if torch.cuda.is_available()
+    else "mps" if torch.backends.mps.is_available() else "cpu"
+)
 
 
 @torch.no_grad()
-def evaluate_policy(policy, difficulty, num_episodes, pipe_speed=3.0,
-                    seed=100, use_chunks=True, video_path=None,
-                    video_episodes=3, execute_steps=10):
+def evaluate_policy(
+    policy,
+    difficulty,
+    num_episodes,
+    pipe_speed=3.0,
+    seed=100,
+    use_chunks=True,
+    video_path=None,
+    video_episodes=3,
+    execute_steps=10,
+):
     """Evaluate policy and return (mean, std) of episode lengths.
 
     If *use_chunks* is True, uses ChunkExecutor (for learned policies).
@@ -230,8 +243,9 @@ def evaluate_policy(policy, difficulty, num_episodes, pipe_speed=3.0,
     policy.eval()
     if recording:
         pygame.init()
-    env = FlappyBirdEnv(difficulty=difficulty, pipe_speed=pipe_speed,
-                        render_mode=render_mode)
+    env = FlappyBirdEnv(
+        difficulty=difficulty, pipe_speed=pipe_speed, render_mode=render_mode
+    )
     if hasattr(policy, "set_env"):
         policy.set_env(env)
     executor = ChunkExecutor(execute_steps=execute_steps) if use_chunks else None
@@ -251,13 +265,17 @@ def evaluate_policy(policy, difficulty, num_episodes, pipe_speed=3.0,
                 os.makedirs(os.path.dirname(video_path) or ".", exist_ok=True)
                 iio.imwrite(video_path, np.stack(all_frames), fps=30)
                 outcomes_str = ", ".join(
-                    [f"Ep{i+1}: {steps}steps ({outcome})"
-                     for i, (outcome, steps) in enumerate(episode_outcomes)])
+                    [
+                        f"Ep{i+1}: {steps}steps ({outcome})"
+                        for i, (outcome, steps) in enumerate(episode_outcomes)
+                    ]
+                )
                 print(f"  Saved video: {video_path}")
                 print(f"    {outcomes_str}")
             recording = False
-            env = FlappyBirdEnv(difficulty=difficulty, pipe_speed=pipe_speed,
-                                render_mode=None)
+            env = FlappyBirdEnv(
+                difficulty=difficulty, pipe_speed=pipe_speed, render_mode=None
+            )
             if hasattr(policy, "set_env"):
                 policy.set_env(env)
 
@@ -277,8 +295,9 @@ def evaluate_policy(policy, difficulty, num_episodes, pipe_speed=3.0,
             if executor:
                 if executor.needs_query():
                     t0 = time.time()
-                    state_t = torch.tensor(obs, dtype=torch.float32,
-                                           device=DEVICE).unsqueeze(0)
+                    state_t = torch.tensor(
+                        obs, dtype=torch.float32, device=DEVICE
+                    ).unsqueeze(0)
                     pred = policy(state_t).cpu().numpy().flatten()
                     t_policy_total += time.time() - t0
                     n_policy_calls += 1
@@ -288,8 +307,9 @@ def evaluate_policy(policy, difficulty, num_episodes, pipe_speed=3.0,
                 action = executor.get_action()
             else:
                 t0 = time.time()
-                state_t = torch.tensor(obs, dtype=torch.float32,
-                                       device=DEVICE).unsqueeze(0)
+                state_t = torch.tensor(
+                    obs, dtype=torch.float32, device=DEVICE
+                ).unsqueeze(0)
                 action = float(policy(state_t).cpu().numpy().flat[0])
                 t_policy_total += time.time() - t0
                 n_policy_calls += 1
@@ -302,8 +322,9 @@ def evaluate_policy(policy, difficulty, num_episodes, pipe_speed=3.0,
                 frame = env.render()
                 t_render_total += time.time() - t0
                 if frame is not None:
-                    frame = _draw_chunk_overlay(frame, chunk_targets, chunk_idx,
-                                               execute_steps=execute_steps)
+                    frame = _draw_chunk_overlay(
+                        frame, chunk_targets, chunk_idx, execute_steps=execute_steps
+                    )
                     frames.append(frame)
             done = terminated or truncated
 
@@ -313,15 +334,16 @@ def evaluate_policy(policy, difficulty, num_episodes, pipe_speed=3.0,
             elapsed = time.time() - t_eval_start
             avg_so_far = np.mean(episode_lengths)
             per_call = (t_policy_total / n_policy_calls * 1000) if n_policy_calls else 0
-            print(f"    [eval] ep {ep+1}/{num_episodes} "
-                  f"({elapsed:.1f}s elapsed, avg_len={avg_so_far:.0f}, "
-                  f"policy: {t_policy_total:.1f}s/{n_policy_calls} calls "
-                  f"= {per_call:.1f}ms/call, render: {t_render_total:.1f}s)")
+            print(
+                f"    [eval] ep {ep+1}/{num_episodes} "
+                f"({elapsed:.1f}s elapsed, avg_len={avg_so_far:.0f}, "
+                f"policy: {t_policy_total:.1f}s/{n_policy_calls} calls "
+                f"= {per_call:.1f}ms/call, render: {t_render_total:.1f}s)"
+            )
 
         if recording and ep < video_episodes and frames:
             last_frame = frames[-1].copy()
-            surface = pygame.surfarray.make_surface(
-                np.transpose(last_frame, (1, 0, 2)))
+            surface = pygame.surfarray.make_surface(np.transpose(last_frame, (1, 0, 2)))
             font = pygame.font.SysFont(None, 48)
             font_small = pygame.font.SysFont(None, 36)
 
@@ -332,42 +354,55 @@ def evaluate_policy(policy, difficulty, num_episodes, pipe_speed=3.0,
                 text = font.render("CRASHED", True, (255, 0, 0))
                 bg_color = (100, 0, 0)
 
-            pygame.draw.rect(surface, bg_color,
-                             (10, 10, text.get_width() + 20,
-                              text.get_height() + 20))
+            pygame.draw.rect(
+                surface,
+                bg_color,
+                (10, 10, text.get_width() + 20, text.get_height() + 20),
+            )
             surface.blit(text, (20, 20))
 
             ep_text = font_small.render(
                 f"Episode {ep+1}/{video_episodes} - Steps: {len(frames)}",
-                True, (255, 255, 255))
-            pygame.draw.rect(surface, (0, 0, 0),
-                             (10, 60, ep_text.get_width() + 20,
-                              ep_text.get_height() + 20))
+                True,
+                (255, 255, 255),
+            )
+            pygame.draw.rect(
+                surface,
+                (0, 0, 0),
+                (10, 60, ep_text.get_width() + 20, ep_text.get_height() + 20),
+            )
             surface.blit(ep_text, (20, 70))
 
             last_frame_annotated = np.transpose(
-                pygame.surfarray.array3d(surface), (1, 0, 2))
+                pygame.surfarray.array3d(surface), (1, 0, 2)
+            )
             frames[-1] = last_frame_annotated
             for _ in range(60):
                 frames.append(last_frame_annotated)
             all_frames.extend(frames)
             episode_outcomes.append(
-                ("TIMEOUT" if truncated else "CRASHED", len(frames) - 60))
+                ("TIMEOUT" if truncated else "CRASHED", len(frames) - 60)
+            )
 
     env.close()
     elapsed = time.time() - t_eval_start
     per_call = (t_policy_total / n_policy_calls * 1000) if n_policy_calls else 0
-    print(f"    [eval done] {num_episodes} eps in {elapsed:.1f}s | "
-          f"policy: {t_policy_total:.1f}s ({n_policy_calls} calls, "
-          f"{per_call:.1f}ms/call) | render: {t_render_total:.1f}s")
+    print(
+        f"    [eval done] {num_episodes} eps in {elapsed:.1f}s | "
+        f"policy: {t_policy_total:.1f}s ({n_policy_calls} calls, "
+        f"{per_call:.1f}ms/call) | render: {t_render_total:.1f}s"
+    )
 
     if recording and all_frames:
         pygame.quit()
         os.makedirs(os.path.dirname(video_path) or ".", exist_ok=True)
         iio.imwrite(video_path, np.stack(all_frames), fps=30)
         outcomes_str = ", ".join(
-            [f"Ep{i+1}: {steps}steps ({outcome})"
-             for i, (outcome, steps) in enumerate(episode_outcomes)])
+            [
+                f"Ep{i+1}: {steps}steps ({outcome})"
+                for i, (outcome, steps) in enumerate(episode_outcomes)
+            ]
+        )
         print(f"  Saved video: {video_path}")
         print(f"    {outcomes_str}")
 
@@ -378,6 +413,7 @@ def evaluate_policy(policy, difficulty, num_episodes, pipe_speed=3.0,
 # Plotting
 # ---------------------------------------------------------------------------
 
+
 def plot_summary(results, results_dir):
     """Bar chart of all methods with error bars, grouped by environment.
 
@@ -386,6 +422,7 @@ def plot_summary(results, results_dir):
         results_dir: directory to save the plot.
     """
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
@@ -400,8 +437,7 @@ def plot_summary(results, results_dir):
         means = [results.get((m, diff), (0, 0))[0] for m in methods]
         stds = [results.get((m, diff), (0, 0))[1] for m in methods]
         offset = (i - (len(difficulties) - 1) / 2) * width
-        ax.bar(x + offset, means, width, yerr=stds, capsize=4,
-               label=diff, alpha=0.85)
+        ax.bar(x + offset, means, width, yerr=stds, capsize=4, label=diff, alpha=0.85)
 
     ax.set_xticks(x)
     ax.set_xticklabels(methods)
@@ -416,8 +452,7 @@ def plot_summary(results, results_dir):
     print(f"  Saved plot: {path}")
 
 
-def plot_dagger_iterations(dag_means, dag_stds, bc_mean, difficulty,
-                           results_dir):
+def plot_dagger_iterations(dag_means, dag_stds, bc_mean, difficulty, results_dir):
     """Per-iteration DAgger plot with BC baseline as horizontal line.
 
     Args:
@@ -428,13 +463,13 @@ def plot_dagger_iterations(dag_means, dag_stds, bc_mean, difficulty,
         results_dir: directory to save the plot.
     """
     import matplotlib
+
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
     rounds = np.arange(1, len(dag_means) + 1)
     fig, ax = plt.subplots(figsize=(7, 4.5))
-    ax.errorbar(rounds, dag_means, yerr=dag_stds, fmt="o-", capsize=4,
-                label="DAgger")
+    ax.errorbar(rounds, dag_means, yerr=dag_stds, fmt="o-", capsize=4, label="DAgger")
     ax.axhline(bc_mean, color="red", linestyle="--", label="BC (regression)")
     ax.set_xlabel("DAgger round")
     ax.set_ylabel("Episode length")

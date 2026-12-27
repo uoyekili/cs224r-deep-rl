@@ -83,20 +83,17 @@ class Expert:
                     raw_target = float(midpoint)
 
             if self._committed:
-                raw_target = float(
-                    gap1_y if self.target_gap_idx == 0 else gap2_y)
+                raw_target = float(gap1_y if self.target_gap_idx == 0 else gap2_y)
 
         if self._smooth_target is None:
             self._smooth_target = raw_target
         else:
-            self._smooth_target += self.smoothing * (
-                raw_target - self._smooth_target)
+            self._smooth_target += self.smoothing * (raw_target - self._smooth_target)
 
         return float(np.clip(self._smooth_target, 0.0, 1.0))
 
 
-def collect_expert_data(difficulty, num_episodes, action_chunk,
-                        pipe_speed=3.0, seed=0):
+def collect_expert_data(difficulty, num_episodes, action_chunk, pipe_speed=3.0, seed=0):
     """Collect expert demos step-by-step, then window into action chunks.
 
     Training pairs are (s_t, [a_t, a_{t+1}, ..., a_{t+K-1}]) where
@@ -131,10 +128,14 @@ def collect_expert_data(difficulty, num_episodes, action_chunk,
         all_steps.append(len(ep_states))
         for i in range(len(ep_states) - action_chunk + 1):
             all_states.append(ep_states[i])
-            all_actions.append(ep_actions[i:i + action_chunk])
+            all_actions.append(ep_actions[i : i + action_chunk])
     print(f"Average steps: {np.mean(all_steps):.1f}")
-    print(f"Chunk={action_chunk}: {len(all_states)} chunk pairs "
-          f"from {num_episodes} episodes")
+    print(
+        f"Chunk={action_chunk}: {len(all_states)} chunk pairs "
+        f"from {num_episodes} episodes"
+    )
     env.close()
-    return (np.array(all_states, dtype=np.float32),
-            np.array(all_actions, dtype=np.float32))
+    return (
+        np.array(all_states, dtype=np.float32),
+        np.array(all_actions, dtype=np.float32),
+    )
