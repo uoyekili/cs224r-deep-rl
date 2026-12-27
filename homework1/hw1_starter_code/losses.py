@@ -14,6 +14,8 @@ Structure:
 import torch
 import torch.nn as nn
 
+from networks import FlowMatchingPolicy
+
 
 def mse_loss(policy, s_batch: torch.Tensor, a_batch: torch.Tensor) -> torch.Tensor:
     """Compute the MSE regression loss for behavior cloning.
@@ -27,11 +29,11 @@ def mse_loss(policy, s_batch: torch.Tensor, a_batch: torch.Tensor) -> torch.Tens
         Scalar MSE loss (mean over batch and action dimensions).
     """
     a_pred = policy(s_batch)
-    return torch.nn.functional.mse_loss(a_pred, a_batch)
+    return nn.functional.mse_loss(a_pred, a_batch)
 
 
 def flow_matching_loss(
-    policy, s_batch: torch.Tensor, a_batch: torch.Tensor
+    policy: FlowMatchingPolicy, s_batch: torch.Tensor, a_batch: torch.Tensor
 ) -> torch.Tensor:
     """Compute the flow matching loss (MSE on velocity prediction).
 
@@ -48,4 +50,8 @@ def flow_matching_loss(
     # ============================================================
     # TODO: Implement flow matching loss.
     # ============================================================
-    raise NotImplementedError("TODO: Implement flow_matching_loss")
+    B = s_batch.shape[0]
+    tau = torch.rand(B, device=a_batch.device)
+    x_t, v_target = policy.schedule.interpolate(a_batch, tau)
+    v_pred = policy(x_t, s_batch, tau)
+    return nn.functional.mse_loss(v_pred, v_target)

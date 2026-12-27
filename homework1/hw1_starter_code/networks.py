@@ -311,7 +311,11 @@ class FlowMatchingSchedule:
         # ============================================================
         # TODO: Implement the flow matching interpolation.
         # ============================================================
-        raise NotImplementedError("TODO: Implement FlowMatchingSchedule.interpolate")
+
+        noise = torch.randn_like(x1)
+        t = t.unsqueeze(1)
+        x_t = t * x1 + (1 - t) * noise
+        return x_t, x1 - noise
 
     @torch.no_grad()
     def sample(self, model, state):
@@ -327,7 +331,15 @@ class FlowMatchingSchedule:
         # ============================================================
         # TODO: Implement sampling for flow matching.
         # ============================================================
-        raise NotImplementedError("TODO: Implement FlowMatchingSchedule.sample")
+        B = state.shape[0]
+        a_t = torch.randn(B, self.action_dim, device=state.device)
+
+        for step in range(self.num_steps):
+            dt = 1 / self.num_steps
+            tau = torch.full((B,), step / self.num_steps, device=state.device)
+            a_t = a_t + dt * model(a_t, state, tau)
+
+        return a_t.clamp(0, 1)
 
 
 # ---------------------------------------------------------------------------
