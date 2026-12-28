@@ -11,11 +11,11 @@ Structure:
         - run_dagger(): the full DAgger training loop.
 
     TODO (students implement):
-        - DeterministicExpert.act gap choice (Problem 4): two small TODOs
+        - DeterministicExpert.act gap choice (Problem 3): two small TODOs
           inside the provided scaffolding -- set raw_target to gap1_y.
-        - rollout_episode (Problem 4): roll out policy for one episode,
+        - rollout_episode (Problem 3): roll out policy for one episode,
           collect states and expert actions.
-        - rollout_and_relabel (Problem 4): loop over episodes, call
+        - rollout_and_relabel (Problem 3): loop over episodes, call
           rollout_episode, relabel/window into action chunks.
 """
 
@@ -24,6 +24,7 @@ import torch
 
 from expert import COMMIT_DIST
 from flappy_bird_env import FlappyBirdEnv
+from networks import BCPolicy
 
 EXECUTE_STEPS = 10
 
@@ -82,9 +83,9 @@ class DeterministicExpert:
         if dist < self.commit_dist:  # very close to the pipe
             self._committed = True
             # ======================================================
-            # TODO (Problem 4): Set the raw target.
+            # TODO (Problem 3): Set the raw target.
             # ======================================================
-            raise NotImplementedError
+            raw_target = gap1_y
         else:
             raw_target = float(midpoint)
 
@@ -97,7 +98,7 @@ class DeterministicExpert:
 
 
 @torch.no_grad()
-def rollout_episode(env, policy, seed, action_chunk, device):
+def rollout_episode(env: FlappyBirdEnv, policy: BCPolicy, seed, device):
     """Roll out the policy for one episode, collecting states and expert actions.
 
     Uses a receding-horizon scheme: the policy predicts ``action_chunk``
@@ -108,7 +109,6 @@ def rollout_episode(env, policy, seed, action_chunk, device):
         env: FlappyBirdEnv instance.
         policy: trained policy (callable, takes (1, state_dim) tensor).
         seed: random seed for env.reset().
-        action_chunk: prediction horizon length K.
         device: torch device for policy inference.
 
     Returns:
@@ -124,14 +124,36 @@ def rollout_episode(env, policy, seed, action_chunk, device):
           truncated, info).
     """
     # ============================================================
-    # TODO (Problem 4): Implement single-episode policy rollout.
+    # TODO (Problem 3): Implement single-episode policy rollout.
     # ============================================================
-    raise NotImplementedError("TODO: Implement rollout_episode")
+    obs, _ = env.reset(seed=seed)
+    det_expert = DeterministicExpert()
+    ep_states = []
+    ep_expert_actions = []
+    chunk_buf = None
+    step_in_chunk = 0
+    done = False
+
+    while not done:
+        if chunk_buf is None or step_in_chunk >= EXECUTE_STEPS:
+            state = torch.tensor(obs, device=device).unsqueeze(0)
+            chunk_buf = policy(state).flatten().cpu().numpy()
+            step_in_chunk = 0
+
+        ep_states.append(obs)
+        action = chunk_buf[step_in_chunk]
+        ep_expert_actions.append(det_expert.act(obs))
+        step_in_chunk = step_in_chunk + 1
+
+        obs, _, terminated, truncated, _ = env.step(np.array([action]))
+        done = terminated or truncated
+
+    return ep_states, ep_expert_actions
 
 
 @torch.no_grad()
 def rollout_and_relabel(
-    policy, difficulty, num_episodes, pipe_speed, seed, action_chunk, device
+    policy: BCPolicy, difficulty, num_episodes, pipe_speed, seed, action_chunk, device
 ):
     """Roll out policy for multiple episodes and relabel with expert.
 
@@ -161,14 +183,23 @@ def rollout_and_relabel(
     """
     policy.eval()
     env = FlappyBirdEnv(difficulty=difficulty, pipe_speed=pipe_speed)
-    det_expert = DeterministicExpert()
     new_states, new_actions = [], []
 
     # ============================================================
-    # TODO (Problem 4): Loop over episodes, call rollout_episode,
+    # TODO (Problem 3): Loop over episodes, call rollout_episode,
     #   window into (state, action_chunk) pairs, return arrays.
     # ============================================================
-    raise NotImplementedError("TODO: Implement rollout_and_relabel")
+    for ep in range(num_episodes):
+        ep_states, ep_expert_actions = rollout_episode(env, policy, seed + ep, device)
+
+        for i in range(len(ep_states) - action_chunk + 1):
+            new_states.append(ep_states[i])
+            new_actions.append(ep_expert_actions[i : i + action_chunk])
+
+    return (
+        np.array(new_states, dtype=np.float32),
+        np.array(new_actions, dtype=np.float32),
+    )
 
 
 def run_dagger(
